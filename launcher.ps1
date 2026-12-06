@@ -27,16 +27,17 @@ public static class Program {
     }
 }
 '@
-    $outExe = Join-Path $PSScriptRoot "ComfyUI Launcher.exe"
-    $icoPath = Join-Path $PSScriptRoot "assets\icon_yellow.ico"
+    $outExe = (Join-Path $PSScriptRoot "ComfyUI Launcher.exe")
+    $icoCandidate = Join-Path $PSScriptRoot "assets\icon_yellow.ico"
+    $fullIco = if (Test-Path $icoCandidate) { (Resolve-Path $icoCandidate).Path } else { $null }
 
     $provider = New-Object Microsoft.CSharp.CSharpCodeProvider
     $cp = New-Object System.CodeDom.Compiler.CompilerParameters
     $cp.GenerateExecutable = $true
     $cp.OutputAssembly = $outExe
     $cp.CompilerOptions = "/target:winexe /optimize+"
-    if (Test-Path $icoPath) {
-        $cp.CompilerOptions += " /win32icon:`"$icoPath`""
+    if ($fullIco) {
+        $cp.CompilerOptions += " /win32icon:`"$fullIco`""
     }
     [void]$cp.ReferencedAssemblies.Add("System.dll")
     [void]$cp.ReferencedAssemblies.Add("System.Windows.Forms.dll")

@@ -18,13 +18,23 @@ jobs:
         shell: powershell
         run: |
           .\launcher.ps1 -BuildExe
+          if (-not (Test-Path "ComfyUI Launcher.exe")) {
+              Write-Error "ComfyUI Launcher.exe was not created!"
+              exit 1
+          }
+          Write-Host "Successfully built ComfyUI Launcher.exe"
 
       - name: Package Release Zip
         shell: powershell
         run: |
           New-Item -ItemType Directory -Path dist\ComfyUI_Launcher -Force | Out-Null
-          Copy-Item "ComfyUI Launcher.exe", "launcher.ps1", "launcher_helper.py", "update_everything.bat" -Destination dist\ComfyUI_Launcher\
-          if (Test-Path assets) { Copy-Item assets -Destination dist\ComfyUI_Launcher\assets -Recurse }
+          Copy-Item "ComfyUI Launcher.exe" -Destination dist\ComfyUI_Launcher\
+          Copy-Item "launcher.ps1" -Destination dist\ComfyUI_Launcher\
+          Copy-Item "launcher_helper.py" -Destination dist\ComfyUI_Launcher\
+          Copy-Item "update_everything.bat" -Destination dist\ComfyUI_Launcher\
+          if (Test-Path assets) {
+              Copy-Item assets -Destination dist\ComfyUI_Launcher\assets -Recurse
+          }
           Compress-Archive -Path dist\ComfyUI_Launcher -DestinationPath ComfyUI_Launcher.zip
 
       - name: Publish GitHub Release
