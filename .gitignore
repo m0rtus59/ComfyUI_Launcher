@@ -1,0 +1,15 @@
+# Auto-generated caches and personal launcher settings
+flags_cache.json
+launcher_config.json
+ComfyUI Launcher.exe
+setup.bat
+dist/
+
+# Python bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Temp & logs
+*.log
+*.tmp

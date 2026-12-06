@@ -1,0 +1,33 @@
+name: Build Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build ComfyUI Launcher.exe
+        shell: powershell
+        run: |
+          .\launcher.ps1 -BuildExe
+
+      - name: Package Release Zip
+        shell: powershell
+        run: |
+          New-Item -ItemType Directory -Path dist\ComfyUI_Launcher -Force | Out-Null
+          Copy-Item "ComfyUI Launcher.exe", "launcher.ps1", "launcher_helper.py", "update_everything.bat" -Destination dist\ComfyUI_Launcher\
+          if (Test-Path assets) { Copy-Item assets -Destination dist\ComfyUI_Launcher\assets -Recurse }
+          Compress-Archive -Path dist\ComfyUI_Launcher -DestinationPath ComfyUI_Launcher.zip
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ComfyUI_Launcher.zip
