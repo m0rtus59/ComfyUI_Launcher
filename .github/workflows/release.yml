@@ -37,7 +37,16 @@ jobs:
           }
           Compress-Archive -Path dist\ComfyUI_Launcher -DestinationPath ComfyUI_Launcher.zip
 
+      - name: Checksums
+        shell: powershell
+        run: |
+          $hash = (Get-FileHash ComfyUI_Launcher.zip -Algorithm SHA256).Hash.ToLower()
+          "$hash  ComfyUI_Launcher.zip" | Set-Content SHA256SUMS.txt -Encoding ascii
+          Write-Host "SHA256: $hash"
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: ComfyUI_Launcher.zip
+          files: |
+            ComfyUI_Launcher.zip
+            SHA256SUMS.txt

@@ -467,7 +467,9 @@ def cleanup_temp_files(comfy_root: Path) -> None:
     if custom_nodes.is_dir():
         for node_dir in custom_nodes.iterdir():
             pip_dir = node_dir / "pip"
-            if pip_dir.is_dir():
+            # A leftover pip cache has no Python files; a folder named "pip" that does is part of
+            # the node itself and must stay.
+            if pip_dir.is_dir() and not any(pip_dir.rglob("*.py")):
                 try:
                     shutil.rmtree(pip_dir)
                 except OSError:
@@ -682,11 +684,13 @@ def get_cuda_tag(config_path: Optional[Path] = None) -> str:
         except Exception:
             pass
 
-    # 2. Auto-detect from currently installed torch
+    # 2. Auto-detect from the installed torch build. This looks at the CUDA version torch was built
+    #    for, not at torch.cuda.is_available(): a GPU or driver hiccup must not make the updater
+    #    think a working CUDA install is missing.
     try:
         import torch  # type: ignore
 
-        if torch.cuda.is_available() and torch.version.cuda:
+        if torch.version.cuda:
             ver_clean = torch.version.cuda.replace(".", "")
             return f"cu{ver_clean}"
     except Exception:
@@ -696,12 +700,24 @@ def get_cuda_tag(config_path: Optional[Path] = None) -> str:
     return "cu130"
 
 
+def torch_matches_tag(tag: str) -> bool:
+    """True if the installed PyTorch is the build `tag` asks for ("cpu" or e.g. "cu130")."""
+    try:
+        import torch  # type: ignore
+    except Exception:
+        return False
+    built_for = getattr(torch.version, "cuda", None)
+    if tag == "cpu":
+        return not built_for
+    return bool(built_for) and f"cu{built_for.replace('.', '')}" == tag
+
+
 def main() -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
     if len(sys.argv) < 2:
-        print("Usage: launcher_helper.py <snapshot|report|check-install|extract-flags|launch|get-cuda-tag> ...")
+        print("Usage: launcher_helper.py <snapshot|report|check-install|check-torch|extract-flags|launch|get-cuda-tag> ...")
         return 1
 
     mode = sys.argv[1].lower()
@@ -710,6 +726,10 @@ def main() -> int:
         cfg = Path(sys.argv[2]) if len(sys.argv) >= 3 else None
         print(get_cuda_tag(cfg))
         return 0
+
+    if mode == "check-torch":
+        # exit code 0: the installed PyTorch is the requested build; 1: reinstall needed
+        return 0 if torch_matches_tag(sys.argv[2].strip().lower() if len(sys.argv) >= 3 else "") else 1
 
     if mode == "check-install":
         if len(sys.argv) < 3:

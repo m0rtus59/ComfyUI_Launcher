@@ -108,14 +108,14 @@ echo ==========================================
 echo Ensuring PyTorch [%CUDA_TAG%]
 echo ==========================================
 
-"%PY%" -s -c "import torch; assert torch.cuda.is_available()" >nul 2>&1
+call :torch_ok
 if errorlevel 1 (
-    echo [*] PyTorch is missing, CPU-only, or broken.
+    echo [*] PyTorch is missing or is not the [%CUDA_TAG%] build.
     echo [*] Reinstalling PyTorch [%CUDA_TAG%]
     "%PY%" -s -m pip install --force-reinstall torch torchvision torchaudio --index-url %TORCH_INDEX%
     if errorlevel 1 echo PyTorch installation failed>>"%UPDATLOG%"
 ) else (
-    echo [*] CUDA PyTorch is already working. Checking for [%CUDA_TAG%] updates
+    echo [*] PyTorch [%CUDA_TAG%] is already installed. Checking for updates
     "%PY%" -s -m pip install --upgrade torch torchvision torchaudio --index-url %TORCH_INDEX%
     if errorlevel 1 echo PyTorch update failed>>"%UPDATLOG%"
 )
@@ -193,10 +193,10 @@ for /d %%D in ("%COMFY%\custom_nodes\*") do (
 :: -------------------------------------------------------------
 :: Step 6: Post-Node PyTorch Protection Check
 :: -------------------------------------------------------------
-"%PY%" -s -c "import torch; assert torch.cuda.is_available()" >nul 2>&1
+call :torch_ok
 if errorlevel 1 (
     echo.
-    echo [!] PyTorch CUDA check failed
+    echo [!] A custom node changed the PyTorch build
     echo [!] Restoring PyTorch [%CUDA_TAG%]
     "%PY%" -s -m pip install --force-reinstall torch torchvision torchaudio --index-url %TORCH_INDEX%
     if errorlevel 1 echo PyTorch CUDA restore failed>>"%UPDATLOG%"
@@ -210,14 +210,20 @@ echo ==========================================
 echo Final GPU Verification...
 echo ==========================================
 
-"%PY%" -s -c "import torch; print('PyTorch Version:', torch.__version__); print('Built CUDA:', torch.version.cuda); print('CUDA Available:', torch.cuda.is_available()); print('Active GPU:', torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'ERROR: NO GPU DETECTED!')"
+"%PY%" -s -c "import torch; print('PyTorch Version:', torch.__version__); print('Built CUDA:', torch.version.cuda); print('CUDA Available:', torch.cuda.is_available()); print('Active GPU:', torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'none')"
 
+:: CPU mode has no GPU to verify. For CUDA builds the check above already made sure the right build
+:: is installed, so a missing GPU here is a driver/hardware problem and is only reported, not "fixed"
+:: with another multi-GB reinstall.
+if /i "%CUDA_TAG%"=="cpu" goto :skip_gpu_check
 "%PY%" -s -c "import torch; assert torch.cuda.is_available()" >nul 2>&1
 if errorlevel 1 (
     echo.
-    echo ERROR: PyTorch still does not have CUDA enabled!
-    echo PyTorch verification failed>>"%UPDATLOG%"
+    echo WARNING: the PyTorch CUDA build is installed but no GPU is available right now.
+    echo          Check your NVIDIA driver and GPU. PyTorch was not reinstalled.
+    echo PyTorch CUDA build installed but no GPU available>>"%UPDATLOG%"
 )
+:skip_gpu_check
 
 if "%UPDATE_DEPS%"=="1" (
     echo.
@@ -271,3 +277,19 @@ echo Done.
 echo.
 if "%NO_PAUSE%"=="0" pause
 endlocal
+goto :eof
+
+:: -------------------------------------------------------------
+:: Is the installed PyTorch the build %CUDA_TAG% asks for ("cpu" or e.g. "cu130")?
+:: Looks at the build, not at torch.cuda.is_available(), so a GPU or driver hiccup
+:: can never trigger a reinstall. Sets errorlevel 0 = yes, 1 = no / missing.
+:: -------------------------------------------------------------
+:torch_ok
+if exist "%~dp0launcher_helper.py" (
+    "%PY%" -s "%~dp0launcher_helper.py" check-torch %CUDA_TAG% >nul 2>&1
+) else if /i "%CUDA_TAG%"=="cpu" (
+    "%PY%" -s -c "import torch; assert not torch.version.cuda" >nul 2>&1
+) else (
+    "%PY%" -s -c "import torch; assert torch.version.cuda" >nul 2>&1
+)
+exit /b %errorlevel%
